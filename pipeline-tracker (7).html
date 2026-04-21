@@ -1,0 +1,1780 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>대웅 디지털헬스 | 영업 파이프라인</title>
+
+<!-- Fonts -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable.min.css">
+
+<!-- Tailwind -->
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+  tailwind.config = {
+    theme: {
+      extend: {
+        fontFamily: {
+          sans: ['Pretendard Variable', 'Pretendard', 'system-ui', 'sans-serif'],
+          mono: ['SF Mono', 'Menlo', 'monospace']
+        },
+        colors: {
+          brand: {
+            50:  '#F0FDFA',
+            100: '#CCFBF1',
+            500: '#14B8A6',
+            600: '#0D9488',
+            700: '#0F766E',
+            800: '#115E59',
+            900: '#134E4A'
+          },
+          ink: {
+            900: '#0F172A',
+            700: '#334155',
+            500: '#64748B',
+            300: '#CBD5E1',
+            100: '#F1F5F9'
+          }
+        }
+      }
+    }
+  }
+</script>
+
+<!-- Libs -->
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+
+<!-- 거래처 룩업 (같은 폴더에 accounts_lookup.js 있을 때 로드, 없어도 무시) -->
+<script src="accounts_lookup.js" onerror="void 0"></script>
+
+<style>
+  body { font-family: 'Pretendard Variable', Pretendard, system-ui, sans-serif; }
+  .scrollbar-thin::-webkit-scrollbar { width: 6px; height: 6px; }
+  .scrollbar-thin::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius: 3px; }
+  .scrollbar-thin::-webkit-scrollbar-track { background: transparent; }
+  .kanban-col { min-width: 280px; max-width: 300px; }
+  .fade-in { animation: fadeIn 0.25s ease-out; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+  .pulse-dot { animation: pulse 2s infinite; }
+  @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
+  [hidden] { display: none !important; }
+</style>
+</head>
+
+<body class="bg-ink-100 text-ink-900 min-h-screen">
+
+<!-- ============ LOGIN SCREEN ============ -->
+<section id="login-screen" class="min-h-screen flex items-center justify-center p-6">
+  <div class="w-full max-w-md bg-white rounded-2xl shadow-xl p-8 fade-in">
+    <div class="flex items-center gap-3 mb-6">
+      <div class="w-12 h-12 rounded-xl bg-gradient-to-br from-brand-600 to-brand-800 flex items-center justify-center text-white font-bold text-xl">대</div>
+      <div>
+        <div class="text-xs text-ink-500 tracking-wider">DAEWOONG DIGITAL HEALTH</div>
+        <div class="text-lg font-bold">영업 파이프라인 트래커</div>
+      </div>
+    </div>
+    <p class="text-sm text-ink-500 mb-6">마케팅팀 계정으로만 로그인 가능합니다.</p>
+
+    <label class="block text-xs font-semibold text-ink-700 mb-1">마케팅 담당자</label>
+    <select id="login-select" class="w-full border border-ink-300 rounded-lg px-3 py-2.5 mb-3 bg-white focus:ring-2 focus:ring-brand-500 focus:outline-none">
+      <option value="">-- 선택 --</option>
+    </select>
+
+    <div class="text-xs text-ink-500 mb-2">또는 사번 직접 입력 (MKT0~MKT5)</div>
+    <input id="login-empno" type="text" placeholder="예: MKT0" class="w-full border border-ink-300 rounded-lg px-3 py-2.5 mb-4 focus:ring-2 focus:ring-brand-500 focus:outline-none uppercase">
+
+    <button id="login-btn" class="w-full bg-brand-700 hover:bg-brand-800 text-white font-semibold py-3 rounded-lg transition">로그인</button>
+
+    <div id="login-error" class="mt-3 text-sm text-red-600 hidden"></div>
+    <div class="mt-4 pt-4 border-t border-ink-100 text-[11px] text-ink-400 leading-relaxed">
+      💡 영업담당자(사무소 소속)의 계정은 거래처·파이프라인 데이터 기록용이며 로그인이 불가합니다.
+    </div>
+  </div>
+</section>
+
+<!-- ============ MAIN APP ============ -->
+<div id="main-app" hidden class="flex min-h-screen">
+
+  <!-- Sidebar -->
+  <aside class="w-60 bg-ink-900 text-white flex flex-col shrink-0">
+    <div class="px-5 py-5 border-b border-white/10 flex items-center gap-3">
+      <div class="w-9 h-9 rounded-lg bg-gradient-to-br from-brand-500 to-brand-700 flex items-center justify-center font-bold">대</div>
+      <div>
+        <div class="text-[10px] tracking-widest text-ink-300">DAEWOONG</div>
+        <div class="text-sm font-semibold">Pipeline</div>
+      </div>
+    </div>
+
+    <nav class="flex-1 py-4 space-y-1 px-3">
+      <button data-view="overview"  class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm hover:bg-white/5 transition"><span>📊</span><span>개요</span></button>
+      <button data-view="pipeline"  class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm hover:bg-white/5 transition"><span>📋</span><span>파이프라인</span></button>
+      <button data-view="todos"     class="nav-btn w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-sm hover:bg-white/5 transition">
+        <span class="flex items-center gap-3"><span>✅</span><span>나의 할일</span></span>
+        <span id="badge-todos" class="text-[10px] bg-brand-500 text-white rounded-full px-1.5 py-0.5 hidden"></span>
+      </button>
+      <button data-view="alerts"    class="nav-btn w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-sm hover:bg-white/5 transition">
+        <span class="flex items-center gap-3"><span>🔔</span><span>알림 센터</span></span>
+        <span id="badge-alerts" class="text-[10px] bg-red-500 text-white rounded-full px-1.5 py-0.5 hidden pulse-dot"></span>
+      </button>
+      <button data-view="report"    class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm hover:bg-white/5 transition"><span>📧</span><span>관리자 리포트</span></button>
+      <button data-view="accounts"  class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm hover:bg-white/5 transition"><span>🏥</span><span>거래처</span></button>
+    </nav>
+
+    <div class="px-3 py-3 border-t border-white/10">
+      <div id="user-info" class="flex items-center gap-3 p-2 rounded-lg hover:bg-white/5 cursor-pointer" onclick="logout()">
+        <div id="user-avatar" class="w-8 h-8 rounded-full bg-brand-500 text-white flex items-center justify-center text-sm font-semibold"></div>
+        <div class="flex-1 min-w-0">
+          <div id="user-name" class="text-sm truncate"></div>
+          <div id="user-role" class="text-[11px] text-ink-300 truncate"></div>
+        </div>
+        <span class="text-ink-300 text-xs">⤴</span>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Content -->
+  <main class="flex-1 overflow-x-hidden">
+    <!-- Top bar -->
+    <header class="bg-white border-b border-ink-100 px-8 py-4 flex items-center justify-between sticky top-0 z-20">
+      <div>
+        <h1 id="page-title" class="text-xl font-bold">개요</h1>
+        <p id="page-sub" class="text-xs text-ink-500 mt-0.5"></p>
+      </div>
+      <div class="flex items-center gap-3">
+        <button onclick="refreshAll()" class="text-sm px-3 py-2 rounded-lg border border-ink-300 hover:bg-ink-100 flex items-center gap-2">
+          <span>↻</span><span>새로고침</span>
+        </button>
+        <button onclick="runSlaCheck()" class="text-sm px-3 py-2 rounded-lg bg-brand-700 text-white hover:bg-brand-800 flex items-center gap-2">
+          <span>⚡</span><span>SLA 점검 실행</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Global filter bar -->
+    <div id="global-filter-bar" class="bg-ink-100/60 border-b border-ink-200 px-8 py-3 flex items-center gap-3 text-sm">
+      <span class="text-xs text-ink-500 font-semibold whitespace-nowrap">조직 필터</span>
+      <select id="global-filter-bu" class="border border-ink-300 rounded-lg px-3 py-1.5 bg-white text-sm min-w-[140px]">
+        <option value="">전체 사업부</option>
+      </select>
+      <select id="global-filter-office" class="border border-ink-300 rounded-lg px-3 py-1.5 bg-white text-sm min-w-[140px]">
+        <option value="">전체 사무소</option>
+      </select>
+      <button id="global-filter-reset" class="text-xs px-2.5 py-1.5 rounded-lg text-ink-500 hover:text-ink-900 hover:bg-white">초기화</button>
+      <span id="global-filter-summary" class="ml-auto text-xs text-ink-500"></span>
+    </div>
+
+    <!-- Views -->
+    <div class="p-8">
+      <section id="view-overview" class="view fade-in"></section>
+      <section id="view-pipeline" class="view fade-in" hidden></section>
+      <section id="view-todos"    class="view fade-in" hidden></section>
+      <section id="view-alerts"   class="view fade-in" hidden></section>
+      <section id="view-report"   class="view fade-in" hidden></section>
+      <section id="view-accounts" class="view fade-in" hidden></section>
+    </div>
+  </main>
+
+</div>
+
+<!-- ============ MODAL ============ -->
+<div id="modal" hidden class="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
+  <div class="bg-white rounded-2xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto fade-in">
+    <div class="px-6 py-4 border-b border-ink-100 flex items-center justify-between sticky top-0 bg-white">
+      <h3 id="modal-title" class="text-lg font-bold"></h3>
+      <button onclick="closeModal()" class="text-ink-500 hover:text-ink-900 text-xl leading-none">×</button>
+    </div>
+    <div id="modal-body" class="p-6"></div>
+  </div>
+</div>
+
+<!-- ============ TOAST ============ -->
+<div id="toast" hidden class="fixed bottom-6 right-6 z-50 bg-ink-900 text-white px-4 py-3 rounded-lg shadow-xl text-sm fade-in"></div>
+
+<script>
+// ============================================================
+// CONFIG
+// ============================================================
+const SUPABASE_URL = 'https://ifqdepksffaqgqfuhfnh.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_vj4QIa5-JcEKx-91k7hQ2Q_e1DdICkV';
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+// ============================================================
+// GLOBAL STATE
+// ============================================================
+const state = {
+  user: null,
+  view: 'overview',
+  lookup: [],  // accounts_lookup.json cache
+  filters: { bu_id: '', office_id: '' },  // 전역 사업부/사무소 필터
+  data: {
+    pipelines: [], todos: [], alerts: [],
+    accounts: [], managers: [], products: [],
+    stages: [], offices: [], bus: [],
+    managerSummary: [], officeSummary: []
+  },
+  chart: null
+};
+
+// ============================================================
+// UTILS
+// ============================================================
+const $ = (sel) => document.querySelector(sel);
+const $$ = (sel) => document.querySelectorAll(sel);
+const fmt = (n) => n == null ? '-' : Number(n).toLocaleString('ko-KR');
+const fmtMoney = (n) => n == null ? '-' : (Number(n)/10000).toLocaleString('ko-KR') + '만원';
+const fmtDate = (d) => d ? new Date(d).toLocaleDateString('ko-KR') : '-';
+const fmtDateTime = (d) => d ? new Date(d).toLocaleString('ko-KR', { month:'short', day:'numeric', hour:'2-digit', minute:'2-digit' }) : '-';
+
+function toast(msg, type='info') {
+  const el = $('#toast');
+  el.textContent = msg;
+  const bg = type==='error' ? 'bg-red-600'
+           : type==='warning' ? 'bg-amber-600'
+           : type==='success' ? 'bg-brand-700'
+           : 'bg-ink-900';
+  el.className = `fixed bottom-6 right-6 z-50 px-4 py-3 rounded-lg shadow-xl text-sm fade-in ${bg} text-white`;
+  el.hidden = false;
+  clearTimeout(el._t);
+  el._t = setTimeout(() => el.hidden = true, 4000);
+}
+
+function alertLevelBadge(level, daysInStage, slaDays) {
+  if (level === 'critical') return `<span class="inline-flex items-center gap-1 text-[11px] font-semibold text-red-700 bg-red-100 px-2 py-0.5 rounded-full">🔴 ${daysInStage}일 / ${slaDays}일</span>`;
+  if (level === 'warning')  return `<span class="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-700 bg-amber-100 px-2 py-0.5 rounded-full">🟡 ${daysInStage}일 / ${slaDays}일</span>`;
+  if (level === 'ok')       return `<span class="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full">🟢 ${daysInStage}일</span>`;
+  return `<span class="inline-flex items-center gap-1 text-[11px] text-ink-500 bg-ink-100 px-2 py-0.5 rounded-full">${daysInStage}일</span>`;
+}
+
+// ============================================================
+// AUTH — 마케팅팀(role='marketing') 전용 로그인
+// ============================================================
+async function initLogin() {
+  const { data, error } = await sb.from('managers')
+    .select('id, name, employee_no, role')
+    .eq('role', 'marketing')
+    .eq('is_active', true)
+    .order('employee_no');
+  if (error) { toast('담당자 로딩 실패: ' + error.message, 'error'); return; }
+  const sel = $('#login-select');
+  data.forEach(m => {
+    const opt = document.createElement('option');
+    opt.value = m.employee_no;
+    opt.textContent = `${m.employee_no} · ${m.name}`;
+    sel.appendChild(opt);
+  });
+
+  sel.addEventListener('change', (e) => { $('#login-empno').value = e.target.value; });
+  $('#login-btn').addEventListener('click', doLogin);
+  $('#login-empno').addEventListener('keydown', (e) => { if (e.key === 'Enter') doLogin(); });
+
+  // Auto-login from localStorage
+  const saved = localStorage.getItem('pipeline_user');
+  if (saved) {
+    try {
+      const user = JSON.parse(saved);
+      // 기존에 영업사번으로 로그인되어 있던 캐시는 차단
+      if (user.role !== 'marketing') {
+        localStorage.removeItem('pipeline_user');
+      } else {
+        state.user = user;
+        enterApp();
+      }
+    } catch { localStorage.removeItem('pipeline_user'); }
+  }
+}
+
+async function doLogin() {
+  const empno = $('#login-empno').value.trim().toUpperCase();
+  if (!empno) { showLoginErr('사번을 입력하세요'); return; }
+  if (!/^MKT[0-9]+$/.test(empno)) {
+    showLoginErr('마케팅팀 사번(MKT0~MKT5)만 로그인 가능합니다');
+    return;
+  }
+
+  const { data, error } = await sb.from('managers')
+    .select('id, name, employee_no, role, email, office_id')
+    .eq('employee_no', empno)
+    .eq('role', 'marketing')
+    .eq('is_active', true)
+    .maybeSingle();
+  if (error || !data) { showLoginErr('등록되지 않은 마케팅 사번입니다'); return; }
+  state.user = data;
+  localStorage.setItem('pipeline_user', JSON.stringify(data));
+  enterApp();
+}
+
+function showLoginErr(msg) {
+  const el = $('#login-error');
+  el.textContent = msg;
+  el.classList.remove('hidden');
+}
+
+function logout() {
+  if (!confirm('로그아웃 하시겠습니까?')) return;
+  localStorage.removeItem('pipeline_user');
+  location.reload();
+}
+
+async function enterApp() {
+  $('#login-screen').hidden = true;
+  $('#main-app').hidden = false;
+  const u = state.user;
+  $('#user-avatar').textContent = u.name?.slice(-2) || u.employee_no?.slice(-2);
+  $('#user-name').textContent = u.name;
+  $('#user-role').textContent = { admin:'관리자', office_head:'사무소장', bu_head:'사업부장', sales:'영업담당', marketing:'마케팅' }[u.role] || u.role;
+
+  // Navigation
+  $$('.nav-btn').forEach(b => b.addEventListener('click', () => showView(b.dataset.view)));
+
+  // Global filter handlers
+  bindGlobalFilters();
+
+  // Load accounts lookup (거래처 → 본부/사업부/사무소/담당자) - 백그라운드 로드
+  loadAccountsLookup();
+
+  await refreshAll();
+  showView('overview');
+}
+
+// ============================================================
+// GLOBAL FILTERS
+// ============================================================
+function bindGlobalFilters() {
+  $('#global-filter-bu').addEventListener('change', (e) => {
+    state.filters.bu_id = e.target.value;
+    state.filters.office_id = '';  // reset office when BU changes
+    populateFilterOffices();
+    updateFilterSummary();
+    renderCurrent();
+  });
+  $('#global-filter-office').addEventListener('change', (e) => {
+    state.filters.office_id = e.target.value;
+    updateFilterSummary();
+    renderCurrent();
+  });
+  $('#global-filter-reset').addEventListener('click', () => {
+    state.filters.bu_id = '';
+    state.filters.office_id = '';
+    $('#global-filter-bu').value = '';
+    populateFilterOffices();
+    updateFilterSummary();
+    renderCurrent();
+  });
+}
+
+function populateFilterBUs() {
+  const sel = $('#global-filter-bu');
+  if (!sel) return;
+  const current = state.filters.bu_id;
+  sel.innerHTML = '<option value="">전체 사업부</option>' +
+    state.data.bus
+      .slice().sort((a,b) => (a.sort_order ?? 0) - (b.sort_order ?? 0) || a.name.localeCompare(b.name))
+      .map(b => `<option value="${b.id}" ${b.id===current?'selected':''}>${escapeHtml(b.name)}</option>`).join('');
+  populateFilterOffices();
+}
+
+function populateFilterOffices() {
+  const sel = $('#global-filter-office');
+  if (!sel) return;
+  const buId = state.filters.bu_id;
+  const current = state.filters.office_id;
+  const offices = state.data.offices.filter(o => !buId || o.business_unit_id === buId);
+  sel.innerHTML = '<option value="">전체 사무소</option>' +
+    offices.slice().sort((a,b) => a.name.localeCompare(b.name))
+      .map(o => `<option value="${o.id}" ${o.id===current?'selected':''}>${escapeHtml(o.name)}</option>`).join('');
+  // If current selection is no longer valid, clear it
+  if (current && !offices.find(o => o.id === current)) {
+    state.filters.office_id = '';
+  }
+}
+
+function updateFilterSummary() {
+  const el = $('#global-filter-summary');
+  if (!el) return;
+  const parts = [];
+  if (state.filters.bu_id) {
+    const bu = state.data.bus.find(b => b.id === state.filters.bu_id);
+    if (bu) parts.push(bu.name);
+  }
+  if (state.filters.office_id) {
+    const off = state.data.offices.find(o => o.id === state.filters.office_id);
+    if (off) parts.push(off.name);
+  }
+  // Count of matching pipelines
+  const matched = filteredPipelines().length;
+  const total = state.data.pipelines.length;
+  if (parts.length === 0) {
+    el.textContent = `전체 ${total}건`;
+  } else {
+    el.innerHTML = `<span class="text-brand-700 font-semibold">${parts.join(' › ')}</span> · ${matched} / ${total}건`;
+  }
+}
+
+// Returns pipelines filtered by current state.filters
+function filteredPipelines() {
+  return state.data.pipelines.filter(p => {
+    if (state.filters.bu_id && p.business_unit_id !== state.filters.bu_id) return false;
+    if (state.filters.office_id && p.office_id !== state.filters.office_id) return false;
+    return true;
+  });
+}
+
+// Show/hide the global filter bar per view
+function toggleFilterBarFor(viewName) {
+  const bar = $('#global-filter-bar');
+  if (!bar) return;
+  // Hide on views where org filter is irrelevant
+  const hiddenOn = ['accounts'];
+  bar.style.display = hiddenOn.includes(viewName) ? 'none' : '';
+}
+
+// ============================================================
+// ACCOUNTS LOOKUP (from accounts_lookup.js or accounts_lookup.json)
+// ============================================================
+async function loadAccountsLookup() {
+  // Priority 1: script-embedded global (works with file://)
+  if (window.ACCOUNTS_LOOKUP) {
+    applyLookup(window.ACCOUNTS_LOOKUP);
+    return;
+  }
+  // Priority 2: fetch JSON (works under HTTP)
+  try {
+    const res = await fetch('accounts_lookup.json', { cache: 'force-cache' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const data = await res.json();
+    applyLookup(data);
+  } catch (e) {
+    console.warn('거래처 룩업 로드 실패:', e.message);
+    state.lookup = [];
+    showLookupFallbackBanner();
+  }
+}
+
+function applyLookup(data) {
+  // data = { hqs:[], bus:[], offices:[], managers:[[empno,name],...], records:[[name,code,hq_i,bu_i,off_i,mgr_i],...] }
+  const { hqs = [], bus = [], offices = [], managers = [], records = [] } = data;
+  state.lookup = records.map(r => {
+    const mgr = managers[r[5]] || ['', ''];
+    return {
+      name: r[0], code: r[1],
+      hq: hqs[r[2]], bu: bus[r[3]], office: offices[r[4]],
+      empno: mgr[0], manager: mgr[1],
+    };
+  });
+  console.log(`✅ 거래처 룩업: ${state.lookup.length.toLocaleString()}건`);
+  hideLookupFallbackBanner();
+}
+
+function showLookupFallbackBanner() {
+  let b = $('#lookup-banner');
+  if (!b) {
+    b = document.createElement('div');
+    b.id = 'lookup-banner';
+    b.className = 'fixed top-0 left-0 right-0 z-40 bg-amber-100 border-b border-amber-300 px-4 py-2.5 text-xs text-amber-900 flex items-center gap-3 justify-center';
+    b.innerHTML = `
+      <span>⚠️ 거래처 룩업이 로드되지 않았습니다 (accounts_lookup.js 또는 .json 필요).</span>
+      <label class="px-3 py-1 bg-amber-700 text-white rounded cursor-pointer hover:bg-amber-800">
+        파일 선택
+        <input id="lookup-file-input" type="file" accept=".json,.js" class="hidden">
+      </label>
+    `;
+    document.body.appendChild(b);
+    $('#lookup-file-input').addEventListener('change', async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      try {
+        const text = await file.text();
+        // support both raw JSON and "window.ACCOUNTS_LOOKUP = {...};"
+        const m = text.match(/window\.ACCOUNTS_LOOKUP\s*=\s*(\{[\s\S]*\})\s*;?\s*$/);
+        const json = m ? m[1] : text;
+        const parsed = JSON.parse(json);
+        applyLookup(parsed);
+        toast('거래처 룩업 로드 완료', 'success');
+      } catch (err) { toast('파일 읽기 실패: ' + err.message, 'error'); }
+    });
+  }
+}
+function hideLookupFallbackBanner() {
+  const b = $('#lookup-banner'); if (b) b.remove();
+}
+
+// ============================================================
+// DATA LOAD
+// ============================================================
+async function refreshAll() {
+  try {
+    const [pipelines, todos, alerts, accounts, managers, products, stages, offices, bus, mgrSum, offSum] = await Promise.all([
+      sb.from('v_pipeline_detail').select('*'),
+      sb.from('todos').select('*, pipeline:pipeline_id(id), assignee:assignee_id(name)').order('is_done').order('due_date'),
+      sb.from('alert_logs').select('*').order('sent_at', { ascending: false }).limit(100),
+      sb.from('accounts').select('id, name, sales_code, category, business_no, address, office_id, primary_manager_id, office:office_id(name, business_unit:business_unit_id(name, id)), manager:primary_manager_id(name)').limit(20000),
+      sb.from('managers').select('*, office:office_id(name, business_unit:business_unit_id(name))'),
+      sb.from('products').select('*').eq('is_active', true).order('sort_order'),
+      sb.from('stages').select('*').order('sort_order'),
+      sb.from('offices').select('id, name, code, business_unit_id, business_unit:business_unit_id(name)'),
+      sb.from('business_units').select('*').order('sort_order'),
+      sb.from('v_manager_alert_summary').select('*'),
+      sb.from('v_office_summary').select('*')
+    ]);
+    state.data.pipelines     = pipelines.data || [];
+    state.data.todos         = todos.data || [];
+    state.data.alerts        = alerts.data || [];
+    state.data.accounts      = accounts.data || [];
+    state.data.managers      = managers.data || [];
+    state.data.products      = products.data || [];
+    state.data.stages        = stages.data || [];
+    state.data.offices       = offices.data || [];
+    state.data.bus           = bus.data || [];
+    state.data.managerSummary= mgrSum.data || [];
+    state.data.officeSummary = offSum.data || [];
+
+    updateBadges();
+    renderCurrent();
+    toast('데이터 새로고침 완료', 'success');
+    // Rebuild filter dropdowns with fresh data
+    populateFilterBUs();
+    updateFilterSummary();
+  } catch (e) {
+    console.error(e);
+    toast('로딩 실패: ' + e.message, 'error');
+  }
+}
+
+function updateBadges() {
+  // Personal unfinished todos
+  const myTodos = state.data.todos.filter(t => t.assignee_id === state.user.id && !t.is_done);
+  const badgeT = $('#badge-todos');
+  if (myTodos.length > 0) { badgeT.textContent = myTodos.length; badgeT.classList.remove('hidden'); }
+  else { badgeT.classList.add('hidden'); }
+
+  // Unread alerts for me (or all if admin)
+  const myAlerts = state.data.alerts.filter(a => !a.is_read && (state.user.role === 'admin' || a.recipient_id === state.user.id));
+  const badgeA = $('#badge-alerts');
+  if (myAlerts.length > 0) { badgeA.textContent = myAlerts.length; badgeA.classList.remove('hidden'); }
+  else { badgeA.classList.add('hidden'); }
+}
+
+// ============================================================
+// ROUTER
+// ============================================================
+function showView(name) {
+  state.view = name;
+  $$('.nav-btn').forEach(b => {
+    b.classList.toggle('bg-white/10', b.dataset.view === name);
+    b.classList.toggle('text-white', b.dataset.view === name);
+  });
+  $$('.view').forEach(v => v.hidden = true);
+  $('#view-' + name).hidden = false;
+
+  const titles = {
+    overview: ['개요', '사업부 · 사무소 · 담당자별 파이프라인 현황'],
+    pipeline: ['파이프라인', '6단계 칸반 보드 — 카드 클릭으로 단계 전환'],
+    todos:    ['나의 할일', 'SLA 임박/초과 시 자동 생성되는 할일 목록'],
+    alerts:   ['알림 센터', '단계 정체 / SLA 초과 알림 이력'],
+    report:   ['관리자 리포트', '체류 초과 리스트 + 이메일 발송'],
+    accounts: ['거래처', '병원 · 제품별 파이프라인 관리']
+  };
+  $('#page-title').textContent = titles[name][0];
+  $('#page-sub').textContent = titles[name][1];
+
+  toggleFilterBarFor(name);
+  renderCurrent();
+}
+
+function renderCurrent() {
+  ({
+    overview: renderOverview,
+    pipeline: renderPipeline,
+    todos:    renderTodos,
+    alerts:   renderAlerts,
+    report:   renderReport,
+    accounts: renderAccounts
+  })[state.view]?.();
+}
+
+// ============================================================
+// VIEW: OVERVIEW
+// ============================================================
+function renderOverview() {
+  const P = filteredPipelines();
+  const active  = P.filter(p => p.status === 'active' && !p.is_terminal);
+  const warning = P.filter(p => p.alert_level === 'warning');
+  const critical= P.filter(p => p.alert_level === 'critical');
+  const won     = P.filter(p => p.stage_code === 'FIRST_RX');
+
+  const monthAgo = new Date(); monthAgo.setDate(monthAgo.getDate() - 30);
+  const wonThisMonth = won.filter(p => new Date(p.stage_entered_at) >= monthAgo);
+
+  const pipelineValue = active.reduce((s, p) => s + Number(p.expected_value || 0), 0);
+
+  // Filter office summary if a BU/office filter is active
+  const filteredOfficeSummary = state.data.officeSummary.filter(o => {
+    if (state.filters.bu_id) {
+      const bu = state.data.bus.find(b => b.id === state.filters.bu_id);
+      if (bu && o.business_unit_name !== bu.name) return false;
+    }
+    if (state.filters.office_id) {
+      const off = state.data.offices.find(x => x.id === state.filters.office_id);
+      if (off && o.office_name !== off.name) return false;
+    }
+    return true;
+  });
+
+  $('#view-overview').innerHTML = `
+    <!-- KPI Cards -->
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+      ${kpiCard('진행 중', active.length, '건', 'text-brand-700', 'bg-brand-50')}
+      ${kpiCard('임박', warning.length, '건', 'text-amber-700', 'bg-amber-50', warning.length > 0 ? '⚠️ 확인 필요' : '양호')}
+      ${kpiCard('SLA 초과', critical.length, '건', 'text-red-700', 'bg-red-50', critical.length > 0 ? '🔴 조치 필요' : '없음')}
+      ${kpiCard('30일 내 계약', wonThisMonth.length, '건', 'text-emerald-700', 'bg-emerald-50', `누적 ${won.length}건`)}
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-6">
+      <div class="bg-white rounded-xl shadow-sm p-5 lg:col-span-2">
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="font-bold">사업부별 단계 분포</h3>
+          <span class="text-xs text-ink-500">진행 중 기회만</span>
+        </div>
+        <canvas id="chart-bu" height="90"></canvas>
+      </div>
+      <div class="bg-white rounded-xl shadow-sm p-5">
+        <h3 class="font-bold mb-3">파이프라인 밸류</h3>
+        <div class="text-3xl font-bold text-brand-800">${fmtMoney(pipelineValue)}</div>
+        <div class="text-xs text-ink-500 mt-1">진행 중 기회의 예상 매출 합계</div>
+        <hr class="my-4">
+        <div class="space-y-2 text-sm">
+          ${state.data.stages.filter(s => !s.is_terminal).map(s => {
+            const cnt = active.filter(p => p.stage_code === s.code).length;
+            const val = active.filter(p => p.stage_code === s.code).reduce((t,p) => t + Number(p.expected_value || 0), 0);
+            return `<div class="flex items-center justify-between">
+              <span class="flex items-center gap-2">
+                <span class="w-2 h-2 rounded-full" style="background:${s.color}"></span>
+                <span>${s.name}</span>
+              </span>
+              <span class="text-ink-700"><span class="font-semibold">${cnt}</span> · <span class="text-xs text-ink-500">${fmtMoney(val)}</span></span>
+            </div>`;
+          }).join('')}
+        </div>
+      </div>
+    </div>
+
+    <!-- Office Summary Table -->
+    <div class="bg-white rounded-xl shadow-sm overflow-hidden">
+      <div class="px-5 py-4 border-b border-ink-100 flex items-center justify-between">
+        <h3 class="font-bold">사무소별 현황</h3>
+        <span class="text-xs text-ink-500">사업부 → 사무소 드릴다운</span>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-sm">
+          <thead class="bg-ink-100">
+            <tr class="text-left text-xs text-ink-500">
+              <th class="px-4 py-2">사업부</th>
+              <th class="px-4 py-2">사무소</th>
+              <th class="px-4 py-2 text-right">진행</th>
+              <th class="px-4 py-2 text-right">제품설명회</th>
+              <th class="px-4 py-2 text-right">데모</th>
+              <th class="px-4 py-2 text-right">계약</th>
+              <th class="px-4 py-2 text-right">첫처방</th>
+              <th class="px-4 py-2 text-right">🔴 초과</th>
+              <th class="px-4 py-2 text-right">예상매출</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${filteredOfficeSummary.length === 0 ? `
+              <tr><td colspan="9" class="px-4 py-8 text-center text-ink-400 text-xs">${state.filters.bu_id || state.filters.office_id ? '선택한 조직에 해당하는 사무소 데이터가 없습니다' : '데이터 없음 — 파이프라인을 먼저 등록하세요'}</td></tr>
+            ` : filteredOfficeSummary.map(o => `
+              <tr class="border-t border-ink-100 hover:bg-ink-100/50">
+                <td class="px-4 py-2.5">${o.business_unit_name ?? '-'}</td>
+                <td class="px-4 py-2.5 font-semibold">${o.office_name ?? '-'}</td>
+                <td class="px-4 py-2.5 text-right font-semibold">${o.active_deals}</td>
+                <td class="px-4 py-2.5 text-right text-ink-500">${o.briefing_cnt}</td>
+                <td class="px-4 py-2.5 text-right text-ink-500">${o.demo_cnt}</td>
+                <td class="px-4 py-2.5 text-right text-ink-500">${o.contract_cnt}</td>
+                <td class="px-4 py-2.5 text-right text-emerald-600 font-semibold">${o.first_rx_cnt}</td>
+                <td class="px-4 py-2.5 text-right ${o.critical_alerts>0?'text-red-600 font-bold':'text-ink-300'}">${o.critical_alerts}</td>
+                <td class="px-4 py-2.5 text-right text-ink-700">${fmtMoney(o.active_value_sum)}</td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `;
+
+  // Chart
+  drawBuChart(active);
+}
+
+function kpiCard(label, value, unit, tc, bc, sub='') {
+  return `<div class="bg-white rounded-xl shadow-sm p-5">
+    <div class="flex items-center justify-between">
+      <div class="text-xs text-ink-500 font-medium">${label}</div>
+      <div class="w-7 h-7 rounded-full ${bc}"></div>
+    </div>
+    <div class="mt-2 flex items-baseline gap-1">
+      <span class="text-3xl font-bold ${tc}">${value}</span>
+      <span class="text-sm text-ink-500">${unit}</span>
+    </div>
+    ${sub ? `<div class="text-[11px] text-ink-500 mt-1">${sub}</div>` : ''}
+  </div>`;
+}
+
+function drawBuChart(active) {
+  const ctx = document.getElementById('chart-bu');
+  if (!ctx) return;
+  if (state.chart) state.chart.destroy();
+
+  // Filter BU list based on global filter
+  let bus;
+  if (state.filters.bu_id) {
+    const bu = state.data.bus.find(b => b.id === state.filters.bu_id);
+    bus = bu ? [bu.name] : [];
+  } else {
+    bus = state.data.bus.map(b => b.name);
+  }
+  if (bus.length === 0) return;
+  const stageCodes = ['BRIEFING','DEMO','CONTRACT'];
+  const stageNames = { BRIEFING:'제품설명회', DEMO:'데모', CONTRACT:'계약' };
+  const colors     = { BRIEFING:'#8B5CF6', DEMO:'#F59E0B', CONTRACT:'#3B82F6' };
+
+  const datasets = stageCodes.map(sc => ({
+    label: stageNames[sc],
+    data: bus.map(bn => active.filter(p => p.business_unit_name === bn && p.stage_code === sc).length),
+    backgroundColor: colors[sc],
+    borderRadius: 6,
+    barThickness: 28
+  }));
+
+  state.chart = new Chart(ctx, {
+    type: 'bar',
+    data: { labels: bus, datasets },
+    options: {
+      responsive: true,
+      plugins: { legend: { position: 'bottom', labels: { font: { size: 11 }, boxWidth: 10 } } },
+      scales: {
+        x: { stacked: true, grid: { display: false } },
+        y: { stacked: true, beginAtZero: true, ticks: { precision: 0 } }
+      }
+    }
+  });
+}
+
+// ============================================================
+// VIEW: PIPELINE KANBAN
+// ============================================================
+function renderPipeline() {
+  const stages = state.data.stages;
+  const P = filteredPipelines();
+
+  $('#view-pipeline').innerHTML = `
+    <div class="flex items-center justify-between mb-4">
+      <div class="flex gap-2 items-center">
+        <select id="filter-product" class="text-sm border border-ink-300 rounded-lg px-3 py-2 bg-white">
+          <option value="">전체 제품</option>
+          ${state.data.products.map(p => `<option value="${p.id}">${p.name}</option>`).join('')}
+        </select>
+        <select id="filter-manager" class="text-sm border border-ink-300 rounded-lg px-3 py-2 bg-white">
+          <option value="">전체 담당자</option>
+          ${state.data.managers.map(m => `<option value="${m.id}">${m.name}</option>`).join('')}
+        </select>
+        <select id="filter-alert" class="text-sm border border-ink-300 rounded-lg px-3 py-2 bg-white">
+          <option value="">전체 알람</option>
+          <option value="critical">🔴 초과만</option>
+          <option value="warning">🟡 임박만</option>
+        </select>
+      </div>
+      <button onclick="openPipelineForm()" class="text-sm px-3 py-2 rounded-lg bg-brand-700 text-white hover:bg-brand-800">+ 신규 파이프라인</button>
+    </div>
+
+    <div class="overflow-x-auto scrollbar-thin pb-3">
+      <div id="kanban" class="flex gap-3">
+        ${stages.map(s => kanbanColumn(s, P)).join('')}
+      </div>
+    </div>
+  `;
+
+  ['filter-product','filter-manager','filter-alert'].forEach(id => {
+    $('#' + id).addEventListener('change', () => refilterKanban());
+  });
+}
+
+function kanbanColumn(stage, allPipelines) {
+  const items = allPipelines.filter(p => p.stage_code === stage.code);
+  return `<div class="kanban-col bg-ink-100 rounded-xl p-3 shrink-0" data-stage="${stage.code}">
+    <div class="flex items-center justify-between mb-3 px-1">
+      <div class="flex items-center gap-2">
+        <span class="w-2.5 h-2.5 rounded-full" style="background:${stage.color}"></span>
+        <span class="font-bold text-sm">${stage.name}</span>
+        <span class="text-xs text-ink-500">${items.length}</span>
+      </div>
+      ${stage.sla_days ? `<span class="text-[10px] text-ink-500">SLA ${stage.sla_days}일</span>` : ''}
+    </div>
+    <div class="space-y-2 col-body">
+      ${items.map(pipelineCard).join('') || `<div class="text-xs text-ink-300 text-center py-6">없음</div>`}
+    </div>
+  </div>`;
+}
+
+function pipelineCard(p) {
+  const priorityDot = p.priority === 'high' ? '<span class="text-red-500">●</span>' : p.priority === 'low' ? '<span class="text-ink-300">○</span>' : '';
+  return `<button
+    onclick="openPipelineDetail('${p.pipeline_id}')"
+    data-alert="${p.alert_level}"
+    data-product="${p.product_id}"
+    data-manager="${p.manager_id || ''}"
+    class="pipeline-card w-full text-left bg-white rounded-lg p-3 shadow-sm hover:shadow-md transition border border-transparent hover:border-brand-500">
+    <div class="flex items-start justify-between gap-2 mb-1">
+      <div class="font-semibold text-sm truncate">${p.account_name}</div>
+      ${priorityDot}
+    </div>
+    <div class="text-[11px] text-ink-500 truncate">${p.product_name}</div>
+    <div class="mt-2 flex items-center justify-between">
+      ${alertLevelBadge(p.alert_level, p.days_in_stage, p.sla_days)}
+      <span class="text-[10px] text-ink-500 truncate ml-1">${p.manager_name ?? '미배정'}</span>
+    </div>
+  </button>`;
+}
+
+function refilterKanban() {
+  const prod = $('#filter-product').value;
+  const mgr  = $('#filter-manager').value;
+  const alt  = $('#filter-alert').value;
+  $$('.pipeline-card').forEach(c => {
+    let show = true;
+    if (prod && c.dataset.product !== prod) show = false;
+    if (mgr && c.dataset.manager !== mgr) show = false;
+    if (alt && c.dataset.alert !== alt) show = false;
+    c.style.display = show ? '' : 'none';
+  });
+}
+
+// ============================================================
+// PIPELINE DETAIL MODAL
+// ============================================================
+async function openPipelineDetail(pipelineId) {
+  const p = state.data.pipelines.find(x => x.pipeline_id === pipelineId);
+  if (!p) return;
+  const { data: events } = await sb.from('pipeline_events')
+    .select('*, actor:actor_id(name), from_stage:from_stage_id(name), to_stage:to_stage_id(name)')
+    .eq('pipeline_id', pipelineId)
+    .order('event_at', { ascending: false })
+    .limit(20);
+
+  openModal(`${p.account_name} · ${p.product_name}`, `
+    <div class="space-y-5">
+      <!-- Summary -->
+      <div class="grid grid-cols-2 gap-3 text-sm">
+        <div><div class="text-xs text-ink-500">현재 단계</div><div class="font-semibold mt-0.5"><span class="inline-block w-2 h-2 rounded-full mr-1" style="background:${p.stage_color}"></span>${p.stage_name}</div></div>
+        <div><div class="text-xs text-ink-500">체류일</div><div class="mt-0.5">${alertLevelBadge(p.alert_level, p.days_in_stage, p.sla_days)}</div></div>
+        <div><div class="text-xs text-ink-500">담당자</div><div class="mt-0.5">${p.manager_name ?? '미배정'} (${p.office_name ?? '-'})</div></div>
+        <div>
+          <div class="text-xs text-ink-500">예상 매출</div>
+          <div class="mt-0.5 flex items-center gap-1">
+            <input id="edit-expected-value" type="number" value="${p.expected_value ?? ''}"
+                   placeholder="예: 50000000"
+                   class="flex-1 min-w-0 font-semibold border border-ink-200 rounded px-2 py-1 text-sm focus:ring-2 focus:ring-brand-500 focus:outline-none">
+            <button onclick="saveExpectedValue('${p.pipeline_id}')"
+                    class="text-xs px-2 py-1 rounded bg-brand-700 text-white hover:bg-brand-800 whitespace-nowrap">저장</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Stage action -->
+      <div class="bg-ink-100 rounded-lg p-4">
+        <div class="text-xs font-semibold mb-2">단계 전환</div>
+        <div class="flex flex-wrap gap-2">
+          ${state.data.stages.map(s => s.id === p.stage_id ? '' :
+            `<button onclick="moveStage('${p.pipeline_id}','${s.id}','${s.name}')"
+              class="text-xs px-3 py-1.5 rounded-md border border-ink-300 bg-white hover:bg-brand-50 hover:border-brand-500">
+              → ${s.name}
+            </button>`
+          ).join('')}
+        </div>
+      </div>
+
+      <!-- Add note -->
+      <div>
+        <div class="text-xs font-semibold mb-2">활동 기록 추가</div>
+        <div class="flex gap-2">
+          <input id="new-note" placeholder="미팅/연락/이메일 내용…" class="flex-1 text-sm border border-ink-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-brand-500 focus:outline-none">
+          <button onclick="addPipelineNote('${p.pipeline_id}')" class="text-sm px-3 py-2 bg-brand-700 text-white rounded-lg hover:bg-brand-800">기록</button>
+        </div>
+      </div>
+
+      <!-- History -->
+      <div>
+        <div class="text-xs font-semibold mb-2">최근 활동 이력 (${events?.length || 0})</div>
+        <div class="space-y-2 max-h-64 overflow-y-auto scrollbar-thin">
+          ${(events && events.length) ? events.map(ev => `
+            <div class="border-l-2 border-brand-500 pl-3 py-1">
+              <div class="text-xs text-ink-500">${fmtDateTime(ev.event_at)} · ${ev.actor?.name ?? '시스템'}</div>
+              <div class="text-sm">
+                ${ev.event_type === 'stage_change'
+                  ? `단계 전환: <span class="text-ink-500">${ev.from_stage?.name ?? '시작'}</span> → <span class="font-semibold">${ev.to_stage?.name}</span>`
+                  : `${ev.title ?? ''} ${ev.content ? `<span class="text-ink-700">— ${ev.content}</span>` : ''}`}
+              </div>
+            </div>
+          `).join('') : `<div class="text-xs text-ink-500">이력 없음</div>`}
+        </div>
+      </div>
+
+      <!-- Danger zone -->
+      <div class="flex justify-between items-center pt-3 border-t border-ink-100">
+        <button onclick="deletePipeline('${p.pipeline_id}')" class="text-xs text-red-600 hover:underline">파이프라인 삭제</button>
+        <button onclick="closeModal()" class="text-sm px-4 py-2 rounded-lg bg-ink-100 hover:bg-ink-300/50">닫기</button>
+      </div>
+    </div>
+  `);
+}
+
+async function moveStage(pid, stageId, stageName) {
+  const { error } = await sb.from('pipelines').update({ current_stage_id: stageId }).eq('id', pid);
+  if (error) { toast('단계 전환 실패: ' + error.message, 'error'); return; }
+  toast(`→ ${stageName} 단계로 이동`, 'success');
+  closeModal();
+  await refreshAll();
+}
+
+async function saveExpectedValue(pid) {
+  const v = $('#edit-expected-value').value.trim();
+  const val = v === '' ? null : Number(v);
+  if (val !== null && isNaN(val)) { toast('올바른 숫자를 입력하세요', 'error'); return; }
+  const { error } = await sb.from('pipelines').update({ expected_value: val }).eq('id', pid);
+  if (error) { toast('저장 실패: ' + error.message, 'error'); return; }
+  toast('예상 매출 저장됨', 'success');
+  await refreshAll();
+  openPipelineDetail(pid);
+}
+
+async function addPipelineNote(pid) {
+  const val = $('#new-note').value.trim();
+  if (!val) return;
+  const { error } = await sb.from('pipeline_events').insert({
+    pipeline_id: pid, event_type: 'note', title: '메모', content: val, actor_id: state.user.id
+  });
+  if (error) { toast('기록 실패: ' + error.message, 'error'); return; }
+  toast('기록됨', 'success');
+  openPipelineDetail(pid);
+}
+
+async function deletePipeline(pid) {
+  if (!confirm('이 파이프라인을 삭제하시겠습니까? (모든 이력 포함)')) return;
+  const { error } = await sb.from('pipelines').delete().eq('id', pid);
+  if (error) { toast('삭제 실패: ' + error.message, 'error'); return; }
+  toast('삭제됨', 'success');
+  closeModal();
+  await refreshAll();
+}
+
+// ============================================================
+// NEW PIPELINE FORM — 거래처 룩업 연계
+// ============================================================
+function openPipelineForm() {
+  openModal('신규 파이프라인 등록', `
+    <form id="pipeline-form" class="space-y-4">
+      <!-- 거래처 typeahead -->
+      <div class="relative">
+        <label class="block text-xs font-semibold mb-1">거래처 (병원/의원)</label>
+        <input id="acc-search" type="text" autocomplete="off" required
+               placeholder="병원명 입력 — 룩업(${(state.lookup||[]).length.toLocaleString()}건)에서 자동완성, 없으면 수기 등록"
+               class="w-full text-sm border border-ink-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-brand-500 focus:outline-none">
+        <div id="acc-results" class="hidden absolute z-20 left-0 right-0 mt-1 bg-white border border-ink-200 rounded-lg shadow-lg max-h-64 overflow-y-auto scrollbar-thin"></div>
+        <input type="hidden" id="acc-selected" value="">
+      </div>
+
+      <!-- Hierarchy preview (shown after selection) -->
+      <div id="acc-preview" class="hidden bg-brand-50 border border-brand-200 rounded-lg p-3 text-xs">
+        <div class="font-semibold text-brand-800 mb-1.5">✓ 연계된 조직</div>
+        <div class="grid grid-cols-2 gap-x-4 gap-y-1">
+          <div><span class="text-ink-500">본부:</span> <span id="pv-hq" class="font-semibold"></span></div>
+          <div><span class="text-ink-500">사업부:</span> <span id="pv-bu" class="font-semibold"></span></div>
+          <div><span class="text-ink-500">사무소:</span> <span id="pv-office" class="font-semibold"></span></div>
+          <div><span class="text-ink-500">담당자:</span> <span id="pv-manager" class="font-semibold"></span></div>
+        </div>
+      </div>
+
+      <!-- Manual entry hint -->
+      <div id="acc-manual-hint" class="hidden bg-amber-50 border border-amber-200 rounded-lg p-3 text-xs text-amber-900">
+        💡 룩업에 없는 신규 거래처로 등록됩니다. 본부·사업부·사무소·담당자는 비워두고 진행하며, 추후 거래처 탭에서 보완하세요.
+      </div>
+
+      <div>
+        <label class="block text-xs font-semibold mb-1">제품</label>
+        <select name="product_id" required class="w-full text-sm border border-ink-300 rounded-lg px-3 py-2">
+          <option value="">선택</option>
+          ${state.data.products.map(p => `<option value="${p.id}">${p.name}</option>`).join('')}
+        </select>
+      </div>
+
+      <div>
+        <label class="block text-xs font-semibold mb-1">시작 단계</label>
+        <select name="current_stage_id" required class="w-full text-sm border border-ink-300 rounded-lg px-3 py-2">
+          ${state.data.stages.filter(s => !s.is_terminal).map(s => `<option value="${s.id}">${s.name}</option>`).join('')}
+        </select>
+      </div>
+
+      <div>
+        <label class="block text-xs font-semibold mb-1">예상 매출 (원)</label>
+        <input type="number" name="expected_value" class="w-full text-sm border border-ink-300 rounded-lg px-3 py-2" placeholder="예: 50000000">
+        <div class="text-[11px] text-ink-500 mt-1">등록 후에도 상세에서 수정 가능합니다</div>
+      </div>
+
+      <div>
+        <label class="block text-xs font-semibold mb-1">메모</label>
+        <textarea name="notes" rows="2" class="w-full text-sm border border-ink-300 rounded-lg px-3 py-2"></textarea>
+      </div>
+
+      <div class="flex justify-end gap-2 pt-2">
+        <button type="button" onclick="closeModal()" class="text-sm px-4 py-2 rounded-lg bg-ink-100">취소</button>
+        <button type="submit" id="submit-pipeline" class="text-sm px-4 py-2 rounded-lg bg-brand-700 text-white hover:bg-brand-800">등록</button>
+      </div>
+    </form>
+  `);
+
+  bindPipelineFormLookup();
+}
+
+// ----- Lookup typeahead logic -----
+let _lookupSelected = null; // holds the selected lookup record (or null for manual)
+
+function bindPipelineFormLookup() {
+  _lookupSelected = null;
+  const input = $('#acc-search');
+  const results = $('#acc-results');
+  const preview = $('#acc-preview');
+  const manualHint = $('#acc-manual-hint');
+
+  let debounceT;
+  input.addEventListener('input', () => {
+    _lookupSelected = null;
+    preview.classList.add('hidden');
+    manualHint.classList.add('hidden');
+    $('#acc-selected').value = '';
+    clearTimeout(debounceT);
+    debounceT = setTimeout(() => renderLookupResults(input.value), 120);
+  });
+  input.addEventListener('focus', () => { if (input.value) renderLookupResults(input.value); });
+  input.addEventListener('blur', () => {
+    // delay to allow click on result
+    setTimeout(() => { results.classList.add('hidden'); checkManualMode(); }, 180);
+  });
+
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('#acc-search') && !e.target.closest('#acc-results')) {
+      results.classList.add('hidden');
+    }
+  });
+
+  // Submit
+  $('#pipeline-form').addEventListener('submit', submitPipelineForm);
+}
+
+function renderLookupResults(q) {
+  const results = $('#acc-results');
+  const query = (q || '').trim();
+  if (!query) { results.classList.add('hidden'); results.innerHTML = ''; return; }
+
+  const lookup = state.lookup || [];
+  const lower = query.toLowerCase();
+  // score: startsWith > includes
+  const starts = [];
+  const includes = [];
+  for (const r of lookup) {
+    const nm = r.name.toLowerCase();
+    if (nm.startsWith(lower)) starts.push(r);
+    else if (nm.includes(lower)) includes.push(r);
+    if (starts.length >= 30) break;
+  }
+  const matches = [...starts, ...includes].slice(0, 30);
+
+  if (matches.length === 0) {
+    results.innerHTML = `<div class="px-3 py-2.5 text-xs text-ink-500">일치하는 거래처 없음 — <span class="text-amber-700 font-semibold">입력한 이름으로 신규 등록됩니다</span></div>`;
+    results.classList.remove('hidden');
+    return;
+  }
+
+  results.innerHTML = matches.map((r, i) => `
+    <div class="lookup-item px-3 py-2 hover:bg-brand-50 cursor-pointer border-b border-ink-100 last:border-0" data-idx="${i}">
+      <div class="text-sm font-medium">${escapeHtml(r.name)}</div>
+      <div class="text-[11px] text-ink-500 mt-0.5">
+        <span class="inline-block px-1.5 py-0.5 rounded bg-ink-100 mr-1">${escapeHtml(r.manager)}</span>
+        ${escapeHtml(r.hq)} · ${escapeHtml(r.bu)} · ${escapeHtml(r.office)}
+      </div>
+    </div>
+  `).join('');
+
+  results.querySelectorAll('.lookup-item').forEach(el => {
+    el.addEventListener('mousedown', (e) => {   // mousedown so it fires before blur
+      e.preventDefault();
+      const idx = Number(el.dataset.idx);
+      pickLookup(matches[idx]);
+    });
+  });
+  results.classList.remove('hidden');
+}
+
+function pickLookup(r) {
+  _lookupSelected = r;
+  $('#acc-search').value = r.name;
+  $('#acc-selected').value = r.code;
+  $('#acc-results').classList.add('hidden');
+  $('#pv-hq').textContent = r.hq;
+  $('#pv-bu').textContent = r.bu;
+  $('#pv-office').textContent = r.office;
+  $('#pv-manager').textContent = `${r.manager} (${r.empno})`;
+  $('#acc-preview').classList.remove('hidden');
+  $('#acc-manual-hint').classList.add('hidden');
+}
+
+function checkManualMode() {
+  const val = $('#acc-search').value.trim();
+  if (val && !_lookupSelected) {
+    // Manual mode: name typed but not selected from lookup
+    $('#acc-manual-hint').classList.remove('hidden');
+  } else {
+    $('#acc-manual-hint').classList.add('hidden');
+  }
+}
+
+async function submitPipelineForm(e) {
+  e.preventDefault();
+  const form = e.target;
+  const fd = Object.fromEntries(new FormData(form));
+  const accountName = ($('#acc-search').value || '').trim();
+  if (!accountName) { toast('거래처명을 입력하세요', 'error'); return; }
+
+  const submitBtn = $('#submit-pipeline');
+  submitBtn.disabled = true;
+  submitBtn.textContent = '등록 중…';
+
+  try {
+    let accountId, managerId;
+
+    if (_lookupSelected) {
+      // ── Full resolve: HQ → BU → Office → Manager → Account ──
+      const r = _lookupSelected;
+      const { data: refs, error: refErr } = await sb.rpc('resolve_pipeline_refs', {
+        p_hq_name: r.hq, p_bu_name: r.bu, p_office_name: r.office,
+        p_empno: r.empno, p_manager_name: r.manager,
+        p_account_code: r.code, p_account_name: r.name
+      });
+      if (refErr) throw new Error('조직 연계 실패: ' + refErr.message);
+      accountId = refs.account_id;
+      managerId = refs.manager_id;
+    } else {
+      // ── Manual: just create account by name ──
+      const existing = state.data.accounts.find(a => a.name === accountName);
+      if (existing) {
+        accountId = existing.id;
+      } else {
+        const { data: newAcc, error: accErr } = await sb.from('accounts')
+          .insert({ name: accountName })
+          .select('id').single();
+        if (accErr) throw new Error('거래처 생성 실패: ' + accErr.message);
+        accountId = newAcc.id;
+      }
+      managerId = state.user.id;  // fallback: creator is the manager
+    }
+
+    // Create pipeline
+    const { error } = await sb.from('pipelines').insert({
+      account_id: accountId,
+      product_id: fd.product_id,
+      manager_id: managerId,
+      current_stage_id: fd.current_stage_id,
+      expected_value: fd.expected_value ? Number(fd.expected_value) : null,
+      notes: fd.notes || null,
+      priority: 'normal',
+      created_by: state.user.id
+    });
+    if (error) throw new Error('파이프라인 등록 실패: ' + error.message);
+
+    toast('파이프라인 등록 완료', 'success');
+    closeModal();
+    await refreshAll();
+  } catch (err) {
+    toast(err.message, 'error');
+    submitBtn.disabled = false;
+    submitBtn.textContent = '등록';
+  }
+}
+
+// Simple HTML attribute escaper for datalist option values
+function esc(s) { return String(s ?? '').replace(/"/g, '&quot;').replace(/</g, '&lt;'); }
+function escapeHtml(s) {
+  return String(s ?? '')
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+// ============================================================
+// VIEW: TODOS
+// ============================================================
+function renderTodos() {
+  const all = state.data.todos;
+  const mine = all.filter(t => t.assignee_id === state.user.id);
+  const open = mine.filter(t => !t.is_done);
+  const done = mine.filter(t => t.is_done).slice(0, 10);
+
+  $('#view-todos').innerHTML = `
+    <div class="grid grid-cols-3 gap-4 mb-6">
+      ${kpiCard('미완료', open.length, '건', 'text-red-700', 'bg-red-50')}
+      ${kpiCard('오늘 만료', open.filter(t => t.due_date && new Date(t.due_date) <= new Date()).length, '건', 'text-amber-700', 'bg-amber-50')}
+      ${kpiCard('최근 완료', done.length, '건', 'text-emerald-700', 'bg-emerald-50', '최근 10건')}
+    </div>
+
+    <div class="bg-white rounded-xl shadow-sm overflow-hidden mb-6">
+      <div class="px-5 py-3 border-b border-ink-100 flex items-center justify-between">
+        <h3 class="font-bold">미완료 할일 (${open.length})</h3>
+        <button onclick="openTodoForm()" class="text-xs text-brand-700 hover:underline">+ 수동 추가</button>
+      </div>
+      <div class="divide-y divide-ink-100">
+        ${open.length === 0 ? `<div class="p-6 text-center text-sm text-ink-500">완료! 할일이 없습니다 🎉</div>` :
+          open.map(t => {
+            const p = state.data.pipelines.find(x => x.pipeline_id === t.pipeline_id);
+            const pri = { urgent: 'bg-red-100 text-red-700', high: 'bg-amber-100 text-amber-700', normal: 'bg-ink-100 text-ink-500' }[t.priority] || 'bg-ink-100 text-ink-500';
+            return `
+            <div class="px-5 py-3 flex items-center gap-3 hover:bg-ink-100/50">
+              <input type="checkbox" onclick="toggleTodo('${t.id}', true)" class="w-4 h-4 text-brand-700">
+              <div class="flex-1 min-w-0">
+                <div class="flex items-center gap-2 mb-0.5">
+                  <span class="text-xs ${pri} px-2 py-0.5 rounded-full">${({urgent:'긴급', high:'높음', normal:'보통'})[t.priority] || '보통'}</span>
+                  ${t.is_auto_generated ? `<span class="text-[10px] bg-brand-100 text-brand-700 px-1.5 py-0.5 rounded">AUTO</span>` : ''}
+                  <span class="font-semibold text-sm">${t.title}</span>
+                </div>
+                <div class="text-xs text-ink-500 truncate">${t.description || ''}</div>
+              </div>
+              <div class="text-xs text-ink-500 whitespace-nowrap">${fmtDate(t.due_date)}</div>
+              ${p ? `<button onclick="openPipelineDetail('${p.pipeline_id}')" class="text-xs text-brand-700 hover:underline whitespace-nowrap">열기 →</button>` : ''}
+            </div>`;
+          }).join('')
+        }
+      </div>
+    </div>
+
+    ${done.length > 0 ? `
+    <div class="bg-white rounded-xl shadow-sm overflow-hidden">
+      <div class="px-5 py-3 border-b border-ink-100"><h3 class="font-bold text-ink-500">최근 완료</h3></div>
+      <div class="divide-y divide-ink-100">
+        ${done.map(t => `
+          <div class="px-5 py-2.5 flex items-center gap-3 opacity-60">
+            <input type="checkbox" checked onclick="toggleTodo('${t.id}', false)" class="w-4 h-4">
+            <span class="text-sm line-through">${t.title}</span>
+            <span class="ml-auto text-xs text-ink-500">${fmtDateTime(t.done_at)}</span>
+          </div>
+        `).join('')}
+      </div>
+    </div>` : ''}
+  `;
+}
+
+async function toggleTodo(id, done) {
+  const patch = done ? { is_done: true, done_at: new Date().toISOString() } : { is_done: false, done_at: null };
+  const { error } = await sb.from('todos').update(patch).eq('id', id);
+  if (error) { toast('업데이트 실패', 'error'); return; }
+  await refreshAll();
+}
+
+function openTodoForm() {
+  openModal('수동 할일 추가', `
+    <form id="todo-form" class="space-y-3">
+      <div>
+        <label class="block text-xs font-semibold mb-1">제목</label>
+        <input name="title" required class="w-full text-sm border border-ink-300 rounded-lg px-3 py-2">
+      </div>
+      <div>
+        <label class="block text-xs font-semibold mb-1">연결 파이프라인 (선택)</label>
+        <select name="pipeline_id" class="w-full text-sm border border-ink-300 rounded-lg px-3 py-2">
+          <option value="">없음</option>
+          ${state.data.pipelines.map(p => `<option value="${p.pipeline_id}">${p.account_name} · ${p.product_name}</option>`).join('')}
+        </select>
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="block text-xs font-semibold mb-1">마감일</label>
+          <input name="due_date" type="date" class="w-full text-sm border border-ink-300 rounded-lg px-3 py-2">
+        </div>
+        <div>
+          <label class="block text-xs font-semibold mb-1">우선순위</label>
+          <select name="priority" class="w-full text-sm border border-ink-300 rounded-lg px-3 py-2">
+            <option value="normal">보통</option><option value="high">높음</option><option value="urgent">긴급</option>
+          </select>
+        </div>
+      </div>
+      <div>
+        <label class="block text-xs font-semibold mb-1">설명</label>
+        <textarea name="description" rows="2" class="w-full text-sm border border-ink-300 rounded-lg px-3 py-2"></textarea>
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button type="button" onclick="closeModal()" class="text-sm px-4 py-2 rounded-lg bg-ink-100">취소</button>
+        <button type="submit" class="text-sm px-4 py-2 rounded-lg bg-brand-700 text-white">저장</button>
+      </div>
+    </form>
+  `);
+
+  $('#todo-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = Object.fromEntries(new FormData(e.target));
+    if (!fd.pipeline_id) delete fd.pipeline_id;
+    if (!fd.due_date) delete fd.due_date;
+    fd.assignee_id = state.user.id;
+    fd.is_auto_generated = false;
+    const { error } = await sb.from('todos').insert(fd);
+    if (error) { toast('저장 실패: ' + error.message, 'error'); return; }
+    toast('추가 완료', 'success'); closeModal(); await refreshAll();
+  });
+}
+
+// ============================================================
+// VIEW: ALERTS
+// ============================================================
+function renderAlerts() {
+  const alerts = state.data.alerts;
+  const unread = alerts.filter(a => !a.is_read);
+
+  $('#view-alerts').innerHTML = `
+    <div class="flex items-center justify-between mb-4">
+      <div class="text-sm text-ink-500">총 ${alerts.length}건 · 읽지 않음 ${unread.length}건</div>
+      ${unread.length > 0 ? `<button onclick="markAllRead()" class="text-xs text-brand-700 hover:underline">모두 읽음 처리</button>` : ''}
+    </div>
+    <div class="bg-white rounded-xl shadow-sm overflow-hidden">
+      <div class="divide-y divide-ink-100 max-h-[70vh] overflow-y-auto scrollbar-thin">
+        ${alerts.length === 0 ? `<div class="p-6 text-center text-sm text-ink-500">알림 없음</div>` :
+          alerts.map(a => {
+            const levelClr = { critical:'bg-red-500', warning:'bg-amber-500', info:'bg-brand-500' }[a.level] || 'bg-ink-300';
+            return `
+            <div class="px-5 py-3 flex items-start gap-3 ${a.is_read ? 'opacity-60' : ''}">
+              <div class="w-2 h-2 rounded-full ${levelClr} mt-2 shrink-0"></div>
+              <div class="flex-1">
+                <div class="flex items-center gap-2 mb-0.5">
+                  <span class="text-xs font-semibold uppercase text-ink-500">${a.alert_type}</span>
+                  <span class="text-[10px] bg-ink-100 text-ink-700 px-1.5 py-0.5 rounded uppercase">${a.channel}</span>
+                </div>
+                <div class="font-semibold text-sm">${a.title}</div>
+                <div class="text-xs text-ink-500 mt-0.5">${a.message || ''}</div>
+                <div class="text-[10px] text-ink-300 mt-1">${fmtDateTime(a.sent_at)}</div>
+              </div>
+              ${!a.is_read ? `<button onclick="markAlertRead('${a.id}')" class="text-xs text-brand-700 hover:underline whitespace-nowrap">읽음</button>` : ''}
+            </div>`;
+          }).join('')
+        }
+      </div>
+    </div>
+  `;
+}
+
+async function markAlertRead(id) {
+  await sb.from('alert_logs').update({ is_read: true }).eq('id', id);
+  await refreshAll();
+}
+async function markAllRead() {
+  await sb.from('alert_logs').update({ is_read: true }).eq('is_read', false);
+  await refreshAll();
+  toast('모두 읽음 처리됨', 'success');
+}
+
+// ============================================================
+// VIEW: REPORT (admin)
+// ============================================================
+function renderReport() {
+  const P = filteredPipelines();
+  const critical = P.filter(p => p.alert_level === 'critical');
+  const warning = P.filter(p => p.alert_level === 'warning');
+
+  // Filter manager summary by BU/office
+  const mgrSum = state.data.managerSummary.filter(m => {
+    if (state.filters.bu_id) {
+      const bu = state.data.bus.find(b => b.id === state.filters.bu_id);
+      if (bu && m.business_unit_name !== bu.name) return false;
+    }
+    if (state.filters.office_id) {
+      const off = state.data.offices.find(x => x.id === state.filters.office_id);
+      if (off && m.office_name !== off.name) return false;
+    }
+    return true;
+  });
+
+  $('#view-report').innerHTML = `
+    <div class="bg-gradient-to-r from-brand-700 to-brand-900 text-white rounded-xl p-6 mb-6">
+      <div class="text-xs uppercase tracking-wider opacity-80">주간 리포트</div>
+      <div class="text-2xl font-bold mt-1">체류 초과 거래처 ${critical.length}건 · 임박 ${warning.length}건</div>
+      <div class="text-sm opacity-90 mt-1">${new Date().toLocaleDateString('ko-KR', {year:'numeric', month:'long', day:'numeric', weekday:'long'})} 기준</div>
+    </div>
+
+    <div class="bg-white rounded-xl shadow-sm overflow-hidden mb-6">
+      <div class="px-5 py-3 border-b border-ink-100 flex items-center justify-between">
+        <h3 class="font-bold">🔴 SLA 초과 리스트 (${critical.length})</h3>
+        <button onclick="openEmailModal('critical')" ${critical.length===0?'disabled':''} class="text-sm px-3 py-1.5 rounded-lg bg-red-600 text-white hover:bg-red-700 disabled:opacity-40">📧 이메일 발송</button>
+      </div>
+      ${reportTable(critical)}
+    </div>
+
+    <div class="bg-white rounded-xl shadow-sm overflow-hidden mb-6">
+      <div class="px-5 py-3 border-b border-ink-100 flex items-center justify-between">
+        <h3 class="font-bold">🟡 SLA 임박 리스트 (${warning.length})</h3>
+        <button onclick="openEmailModal('warning')" ${warning.length===0?'disabled':''} class="text-sm px-3 py-1.5 rounded-lg bg-amber-600 text-white hover:bg-amber-700 disabled:opacity-40">📧 이메일 발송</button>
+      </div>
+      ${reportTable(warning)}
+    </div>
+
+    <div class="bg-white rounded-xl shadow-sm overflow-hidden">
+      <div class="px-5 py-3 border-b border-ink-100"><h3 class="font-bold">담당자별 알람 집계</h3></div>
+      <table class="w-full text-sm">
+        <thead class="bg-ink-100 text-xs text-ink-500">
+          <tr class="text-left">
+            <th class="px-4 py-2">담당자</th>
+            <th class="px-4 py-2">사무소</th>
+            <th class="px-4 py-2 text-right">진행중</th>
+            <th class="px-4 py-2 text-right">🟡</th>
+            <th class="px-4 py-2 text-right">🔴</th>
+            <th class="px-4 py-2 text-right">완료</th>
+            <th class="px-4 py-2 text-right">중단</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${mgrSum.length === 0 ? `
+            <tr><td colspan="7" class="px-4 py-8 text-center text-ink-400 text-xs">${state.filters.bu_id || state.filters.office_id ? '선택한 조직에 해당하는 담당자 데이터가 없습니다' : '데이터 없음'}</td></tr>
+          ` : mgrSum.map(m => `
+            <tr class="border-t border-ink-100 hover:bg-ink-100/50">
+              <td class="px-4 py-2.5 font-semibold">${m.manager_name}</td>
+              <td class="px-4 py-2.5 text-ink-500">${m.business_unit_name ?? '-'} · ${m.office_name ?? '-'}</td>
+              <td class="px-4 py-2.5 text-right">${m.active_count}</td>
+              <td class="px-4 py-2.5 text-right ${m.warning_count>0?'text-amber-600 font-semibold':'text-ink-300'}">${m.warning_count}</td>
+              <td class="px-4 py-2.5 text-right ${m.critical_count>0?'text-red-600 font-bold':'text-ink-300'}">${m.critical_count}</td>
+              <td class="px-4 py-2.5 text-right text-emerald-600">${m.won_count}</td>
+              <td class="px-4 py-2.5 text-right text-ink-500">${m.lost_count}</td>
+            </tr>
+          `).join('')}
+        </tbody>
+      </table>
+    </div>
+  `;
+}
+
+function reportTable(list) {
+  if (list.length === 0) return `<div class="p-5 text-sm text-ink-500">해당 없음</div>`;
+  return `<table class="w-full text-sm">
+    <thead class="bg-ink-100 text-xs text-ink-500">
+      <tr class="text-left">
+        <th class="px-4 py-2">거래처</th>
+        <th class="px-4 py-2">제품</th>
+        <th class="px-4 py-2">단계</th>
+        <th class="px-4 py-2 text-right">체류일</th>
+        <th class="px-4 py-2">담당자</th>
+        <th class="px-4 py-2">사무소</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${list.map(p => `
+        <tr class="border-t border-ink-100 hover:bg-ink-100/50 cursor-pointer" onclick="openPipelineDetail('${p.pipeline_id}')">
+          <td class="px-4 py-2.5 font-semibold">${p.account_name}</td>
+          <td class="px-4 py-2.5 text-ink-500">${p.product_name}</td>
+          <td class="px-4 py-2.5"><span class="inline-block w-2 h-2 rounded-full mr-1" style="background:${p.stage_color}"></span>${p.stage_name}</td>
+          <td class="px-4 py-2.5 text-right ${p.alert_level==='critical'?'text-red-600 font-bold':'text-amber-600 font-semibold'}">${p.days_in_stage}일 / ${p.sla_days}일</td>
+          <td class="px-4 py-2.5">${p.manager_name ?? '-'}</td>
+          <td class="px-4 py-2.5 text-ink-500">${p.office_name ?? '-'}</td>
+        </tr>`).join('')}
+    </tbody>
+  </table>`;
+}
+
+function openEmailModal(level) {
+  const P = state.data.pipelines.filter(p => p.alert_level === level);
+  // group by manager
+  const groups = {};
+  P.forEach(p => {
+    const k = p.manager_id || 'UNASSIGNED';
+    if (!groups[k]) groups[k] = { manager: { id: p.manager_id, name: p.manager_name, email: p.manager_email }, items: [] };
+    groups[k].items.push(p);
+  });
+  const label = level === 'critical' ? '🔴 SLA 초과' : '🟡 SLA 임박';
+
+  openModal(`이메일 발송 미리보기 — ${label}`, `
+    <div class="space-y-4">
+      <div class="text-sm text-ink-500">
+        담당자별로 본인의 ${label} 거래처 목록을 포함한 이메일이 발송됩니다.
+        <br><span class="text-xs">(발송 시뮬레이션: 실제 SMTP 연동 전까지 <code class="bg-ink-100 px-1 rounded">alert_logs</code>에 이메일 채널로 기록)</span>
+      </div>
+      <div class="space-y-3 max-h-96 overflow-y-auto scrollbar-thin">
+        ${Object.values(groups).map(g => `
+          <div class="border border-ink-300 rounded-lg p-3">
+            <div class="flex items-center justify-between mb-2">
+              <div>
+                <div class="font-semibold text-sm">${g.manager.name || '미배정'}</div>
+                <div class="text-xs text-ink-500">${g.manager.email || '이메일 없음'}</div>
+              </div>
+              <span class="text-xs bg-ink-100 px-2 py-1 rounded">${g.items.length}건</span>
+            </div>
+            <div class="text-xs text-ink-700 bg-ink-100 rounded p-2 font-mono whitespace-pre-wrap">제목: [대웅] ${label} 거래처 ${g.items.length}건 확인 요청
+
+${g.items.map((p,i) => `${i+1}. ${p.account_name} / ${p.product_name} - ${p.stage_name} ${p.days_in_stage}일 (SLA ${p.sla_days}일)`).join('\n')}
+
+조속한 확인 부탁드립니다.</div>
+          </div>
+        `).join('')}
+      </div>
+      <div class="flex justify-end gap-2 pt-2 border-t border-ink-100">
+        <button onclick="closeModal()" class="text-sm px-4 py-2 rounded-lg bg-ink-100">취소</button>
+        <button onclick="sendEmails('${level}')" class="text-sm px-4 py-2 rounded-lg bg-brand-700 text-white hover:bg-brand-800">${Object.keys(groups).length}명에게 발송</button>
+      </div>
+    </div>
+  `);
+}
+
+async function sendEmails(level) {
+  const P = state.data.pipelines.filter(p => p.alert_level === level);
+  const rows = [];
+  const groups = {};
+  P.forEach(p => {
+    const k = p.manager_id || 'UNASSIGNED';
+    if (!groups[k]) groups[k] = { manager: { id: p.manager_id, name: p.manager_name, email: p.manager_email }, items: [] };
+    groups[k].items.push(p);
+  });
+
+  Object.values(groups).forEach(g => {
+    rows.push({
+      recipient_id: g.manager.id,
+      alert_type: level === 'critical' ? 'sla_breach' : 'sla_warning',
+      channel: 'email',
+      level: level,
+      title: `[이메일] ${g.manager.name || '미배정'} · ${g.items.length}건`,
+      message: g.items.map(p => `${p.account_name}/${p.product_name} ${p.stage_name} ${p.days_in_stage}일`).join(', ')
+    });
+  });
+
+  const { error } = await sb.from('alert_logs').insert(rows);
+  if (error) { toast('발송 실패: ' + error.message, 'error'); return; }
+  toast(`${rows.length}건 발송 로그 기록 완료`, 'success');
+  closeModal();
+  await refreshAll();
+}
+
+// ============================================================
+// VIEW: ACCOUNTS (with search + pagination for 10k+ records)
+// ============================================================
+const ACC_PAGE_SIZE = 50;
+let accState = { page: 1, search: '', bu: '', office: '', cat: '' };
+
+function renderAccounts() {
+  const A = state.data.accounts;
+  const bus = state.data.bus;
+  const offs = state.data.offices;
+
+  $('#view-accounts').innerHTML = `
+    <div class="flex items-center gap-2 mb-4 flex-wrap">
+      <input id="acc-search" placeholder="거래처명 검색…" value="${accState.search}" class="text-sm border border-ink-300 rounded-lg px-3 py-2 w-64">
+      <select id="acc-bu" class="text-sm border border-ink-300 rounded-lg px-3 py-2 bg-white">
+        <option value="">전체 사업부</option>
+        ${bus.map(b => `<option value="${b.id}" ${accState.bu===b.id?'selected':''}>${b.name}</option>`).join('')}
+      </select>
+      <select id="acc-office" class="text-sm border border-ink-300 rounded-lg px-3 py-2 bg-white">
+        <option value="">전체 사무소</option>
+        ${offs.map(o => `<option value="${o.id}" ${accState.office===o.id?'selected':''}>${o.name}</option>`).join('')}
+      </select>
+      <select id="acc-cat" class="text-sm border border-ink-300 rounded-lg px-3 py-2 bg-white">
+        <option value="">전체 구분</option>
+        <option value="1.병원" ${accState.cat==='1.병원'?'selected':''}>1.병원</option>
+        <option value="2.로컬" ${accState.cat==='2.로컬'?'selected':''}>2.의원(로컬)</option>
+      </select>
+      <div class="flex-1"></div>
+      <button onclick="openAccountForm()" class="text-sm px-3 py-2 rounded-lg bg-brand-700 text-white hover:bg-brand-800">+ 신규 거래처</button>
+    </div>
+    <div id="acc-container" class="bg-white rounded-xl shadow-sm overflow-hidden"></div>
+  `;
+
+  ['acc-search','acc-bu','acc-office','acc-cat'].forEach(id => {
+    $('#' + id).addEventListener(id==='acc-search'?'input':'change', () => {
+      accState.search = $('#acc-search').value;
+      accState.bu = $('#acc-bu').value;
+      accState.office = $('#acc-office').value;
+      accState.cat = $('#acc-cat').value;
+      accState.page = 1;
+      renderAccountsList();
+    });
+  });
+
+  renderAccountsList();
+}
+
+function renderAccountsList() {
+  let list = state.data.accounts;
+  const q = accState.search.trim().toLowerCase();
+  if (q) list = list.filter(a => (a.name||'').toLowerCase().includes(q) || (a.address||'').toLowerCase().includes(q));
+  if (accState.bu) {
+    const officeIdsInBu = state.data.offices.filter(o => o.business_unit_id === accState.bu).map(o => o.id);
+    list = list.filter(a => officeIdsInBu.includes(a.office_id));
+  }
+  if (accState.office) list = list.filter(a => a.office_id === accState.office);
+  if (accState.cat) list = list.filter(a => a.category === accState.cat);
+
+  const total = list.length;
+  const pages = Math.max(1, Math.ceil(total / ACC_PAGE_SIZE));
+  if (accState.page > pages) accState.page = pages;
+  const start = (accState.page - 1) * ACC_PAGE_SIZE;
+  const pageList = list.slice(start, start + ACC_PAGE_SIZE);
+
+  $('#acc-container').innerHTML = `
+    <div class="px-5 py-3 border-b border-ink-100 flex items-center justify-between text-sm">
+      <span>총 <b>${total.toLocaleString()}</b>건 · ${accState.page}/${pages} 페이지</span>
+      <div class="flex gap-1">
+        <button onclick="accPage(1)" class="px-2 py-1 text-xs border border-ink-300 rounded hover:bg-ink-100">≪</button>
+        <button onclick="accPage(${accState.page-1})" ${accState.page<=1?'disabled':''} class="px-2 py-1 text-xs border border-ink-300 rounded hover:bg-ink-100 disabled:opacity-40">‹</button>
+        <button onclick="accPage(${accState.page+1})" ${accState.page>=pages?'disabled':''} class="px-2 py-1 text-xs border border-ink-300 rounded hover:bg-ink-100 disabled:opacity-40">›</button>
+        <button onclick="accPage(${pages})" class="px-2 py-1 text-xs border border-ink-300 rounded hover:bg-ink-100">≫</button>
+      </div>
+    </div>
+    <div class="overflow-x-auto">
+      <table class="w-full text-sm">
+        <thead class="bg-ink-100 text-xs text-ink-500">
+          <tr class="text-left">
+            <th class="px-4 py-2">거래처</th>
+            <th class="px-4 py-2">구분</th>
+            <th class="px-4 py-2">판매처코드</th>
+            <th class="px-4 py-2">사업부</th>
+            <th class="px-4 py-2">사무소</th>
+            <th class="px-4 py-2">담당자</th>
+            <th class="px-4 py-2 text-right">파이프라인</th>
+            <th class="px-4 py-2"></th>
+          </tr>
+        </thead>
+        <tbody>
+          ${pageList.length === 0 ? `<tr><td colspan="8" class="p-6 text-center text-ink-500">결과 없음</td></tr>` :
+            pageList.map(a => accountRow(a)).join('')}
+        </tbody>
+      </table>
+    </div>
+  `;
+}
+
+function accPage(p) {
+  accState.page = Math.max(1, p);
+  renderAccountsList();
+}
+
+function accountRow(a) {
+  const cnt = state.data.pipelines.filter(p => p.account_id === a.id).length;
+  const bu = a.office?.business_unit?.name || '-';
+  const catBadge = a.category === '1.병원'
+    ? '<span class="text-[10px] bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded">1.병원</span>'
+    : a.category === '2.로컬'
+    ? '<span class="text-[10px] bg-purple-100 text-purple-700 px-1.5 py-0.5 rounded">2.의원</span>'
+    : '-';
+  return `<tr class="border-t border-ink-100 hover:bg-ink-100/50">
+    <td class="px-4 py-2.5 font-semibold">${a.name}</td>
+    <td class="px-4 py-2.5">${catBadge}</td>
+    <td class="px-4 py-2.5 text-ink-500 font-mono text-xs">${a.sales_code || '-'}</td>
+    <td class="px-4 py-2.5 text-ink-500">${bu}</td>
+    <td class="px-4 py-2.5 text-ink-500">${a.office?.name || '-'}</td>
+    <td class="px-4 py-2.5">${a.manager?.name || '-'}</td>
+    <td class="px-4 py-2.5 text-right">${cnt > 0 ? `<span class="text-xs bg-brand-50 text-brand-700 px-2 py-0.5 rounded-full">${cnt}</span>` : '<span class="text-ink-300 text-xs">-</span>'}</td>
+    <td class="px-4 py-2.5 text-right whitespace-nowrap">
+      <button onclick="openAccountForm('${a.id}')" class="text-xs text-brand-700 hover:underline mr-2">수정</button>
+      <button onclick="openCreatePipelineForAccount('${a.id}')" class="text-xs text-brand-700 hover:underline">+기회</button>
+    </td>
+  </tr>`;
+}
+
+function openCreatePipelineForAccount(accountId) {
+  const acc = state.data.accounts.find(a => a.id === accountId);
+  openPipelineForm();
+  // pre-select account
+  setTimeout(() => {
+    const sel = document.querySelector('#pipeline-form [name=account_id]');
+    if (sel) sel.value = accountId;
+  }, 50);
+}
+
+
+function openAccountForm(id) {
+  const edit = id ? state.data.accounts.find(a => a.id === id) : null;
+  openModal(edit ? '거래처 수정' : '신규 거래처 등록', `
+    <form id="acc-form" class="space-y-3">
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="block text-xs font-semibold mb-1">판매처코드</label>
+          <input name="sales_code" ${edit?'readonly':''} value="${edit?.sales_code || ''}" placeholder="예: 10000143" class="w-full text-sm border border-ink-300 rounded-lg px-3 py-2 font-mono ${edit?'bg-ink-100 text-ink-500':''}">
+        </div>
+        <div>
+          <label class="block text-xs font-semibold mb-1">구분</label>
+          <select name="category" class="w-full text-sm border border-ink-300 rounded-lg px-3 py-2">
+            <option value="1.병원" ${edit?.category==='1.병원'?'selected':''}>1.병원</option>
+            <option value="2.로컬" ${edit?.category==='2.로컬'?'selected':''}>2.의원(로컬)</option>
+          </select>
+        </div>
+      </div>
+      <div>
+        <label class="block text-xs font-semibold mb-1">병원/의원명 (판매처명)</label>
+        <input name="name" required value="${edit?.name || ''}" class="w-full text-sm border border-ink-300 rounded-lg px-3 py-2">
+      </div>
+      <div>
+        <label class="block text-xs font-semibold mb-1">사업자번호</label>
+        <input name="business_no" value="${edit?.business_no || ''}" class="w-full text-sm border border-ink-300 rounded-lg px-3 py-2 font-mono">
+      </div>
+      <div>
+        <label class="block text-xs font-semibold mb-1">사무소</label>
+        <select name="office_id" class="w-full text-sm border border-ink-300 rounded-lg px-3 py-2">
+          <option value="">-</option>
+          ${state.data.offices.map(o => `<option value="${o.id}" ${edit?.office_id===o.id?'selected':''}>${o.business_unit?.name} · ${o.name}</option>`).join('')}
+        </select>
+      </div>
+      <div>
+        <label class="block text-xs font-semibold mb-1">주 담당자</label>
+        <select name="primary_manager_id" class="w-full text-sm border border-ink-300 rounded-lg px-3 py-2">
+          <option value="">-</option>
+          ${state.data.managers.map(m => `<option value="${m.id}" ${edit?.primary_manager_id===m.id?'selected':''}>${m.name} (${m.employee_no})</option>`).join('')}
+        </select>
+      </div>
+      <div>
+        <label class="block text-xs font-semibold mb-1">주소</label>
+        <input name="address" value="${edit?.address || ''}" class="w-full text-sm border border-ink-300 rounded-lg px-3 py-2">
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button type="button" onclick="closeModal()" class="text-sm px-4 py-2 rounded-lg bg-ink-100">취소</button>
+        <button type="submit" class="text-sm px-4 py-2 rounded-lg bg-brand-700 text-white">${edit ? '저장' : '등록'}</button>
+      </div>
+    </form>
+  `);
+
+  $('#acc-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = Object.fromEntries(new FormData(e.target));
+    Object.keys(fd).forEach(k => { if (fd[k] === '') fd[k] = null; });
+    const { error } = id
+      ? await sb.from('accounts').update(fd).eq('id', id)
+      : await sb.from('accounts').insert(fd);
+    if (error) { toast('저장 실패: ' + error.message, 'error'); return; }
+    toast(id ? '수정 완료' : '등록 완료', 'success');
+    closeModal();
+    await refreshAll();
+  });
+}
+
+// ============================================================
+// SLA CHECK (manual trigger)
+// ============================================================
+async function runSlaCheck() {
+  const { data, error } = await sb.rpc('generate_sla_todos');
+  if (error) { toast('실행 실패: ' + error.message, 'error'); return; }
+  toast(`SLA 점검 완료 — 신규 To-Do ${data || 0}건 생성`, 'success');
+  await refreshAll();
+}
+
+// ============================================================
+// MODAL HELPERS
+// ============================================================
+function openModal(title, bodyHtml) {
+  $('#modal-title').textContent = title;
+  $('#modal-body').innerHTML = bodyHtml;
+  $('#modal').hidden = false;
+}
+function closeModal() { $('#modal').hidden = true; }
+$('#modal').addEventListener('click', (e) => { if (e.target.id === 'modal') closeModal(); });
+
+// ============================================================
+// BOOT
+// ============================================================
+initLogin();
+</script>
+</body>
+</html>
